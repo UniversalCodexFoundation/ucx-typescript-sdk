@@ -1,0 +1,60 @@
+{
+  "name": "@unicodex/ucx",
+  "version": "0.4.0",
+  "description": "Read-only TypeScript SDK for the Unicodex UCX novel container format (parse + BLAKE3 integrity + Ed25519 dual-layer signature verification + UCXE decryption).",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "author": "Unicodex Team",
+  "keywords": [
+    "unicodex",
+    "ucx",
+    "ebook",
+    "novel",
+    "blake3",
+    "ed25519",
+    "decryption"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@noble/ciphers": "^2.2.0",
+    "@noble/curves": "^2.2.0",
+    "@noble/hashes": "^2.2.0",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.7"
+  }
+}
