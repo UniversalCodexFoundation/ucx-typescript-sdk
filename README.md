@@ -1,3 +1,5 @@
+[English](README_en.md) | 中文
+
 # @unicodex/ucx
 
 只读 TypeScript SDK，用于读取 **Unicodex UCX** 小说容器格式：
