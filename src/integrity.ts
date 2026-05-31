@@ -14,7 +14,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { ZipView } from "./zip.js";
 import { Manifest } from "./types.js";
 import { IntegrityResult, IntegrityEntry } from "./types.js";
-import { toBase64 } from "./util.js";
+import { toBase64, constantTimeEqual, fromBase64 } from "./util.js";
 
 /** 计算字节的 BLAKE3 并编码为 standard Base64（padded）。 */
 export function blake3Base64(bytes: Uint8Array): string {
@@ -42,8 +42,11 @@ export function verifyIntegrity(
       allValid = false;
       continue;
     }
-    const actual = blake3Base64(data);
-    const valid = actual === me.digest;
+    const actualBytes = blake3(data);
+    const actual = toBase64(actualBytes);
+    // 安全：使用常量时间比较，防止计时侧信道泄露摘要信息。
+    const expectedBytes = fromBase64(me.digest);
+    const valid = constantTimeEqual(actualBytes, expectedBytes);
     if (!valid) allValid = false;
     entries.push({ name: me.name, expected: me.digest, actual, valid });
   }

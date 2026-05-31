@@ -37,6 +37,7 @@ import {
   ARGON2_MIN_TIME,
   ARGON2_MAX_TIME,
   ARGON2_MIN_PARALLELISM,
+  ARGON2_MAX_PARALLELISM,
   PBKDF2_MIN_ITERS,
   PBKDF2_MAX_ITERS,
 } from "./constants.js";
@@ -126,7 +127,8 @@ function parseUcxe(data: Uint8Array): UcxeParsed {
         mem > ARGON2_MAX_MEM_KIB ||
         time < ARGON2_MIN_TIME ||
         time > ARGON2_MAX_TIME ||
-        par < ARGON2_MIN_PARALLELISM
+        par < ARGON2_MIN_PARALLELISM ||
+        par > ARGON2_MAX_PARALLELISM // 安全：参考 Argon2 C 库 uint8 限制，parallelism <= 255。
       ) {
         throw new DecryptionError();
       }
@@ -255,8 +257,17 @@ function decChunkedAead(
 ): Uint8Array {
   // 流格式：chunk_count:u32 LE，重复 { size:u32 LE, ciphertext, tag:16 }。
   let o = 0;
+  if (stream.length < 4) throw new DecryptionError();
   const count = readU32LE(stream, o);
   o += 4;
+  // 安全：chunk_count 合理性校验，防止恶意构造的超大值导致资源耗尽（DoS）。
+  // 硬上限 16777216（2^24），且不能超过剩余数据按最小块（16 字节 tag）估算的上限。
+  const MAX_CHUNK_COUNT = 16777216;
+  const remainingLen = stream.length - o;
+  const maxByData = Math.floor(remainingLen / 16); // 每个 chunk 至少含 16 字节 tag
+  if (count > MAX_CHUNK_COUNT || count > maxByData) {
+    throw new DecryptionError();
+  }
   // 构造 chunk_aad = file_aad || u32_le(chunk_count)，将分块总数绑定到 AAD，
   // 防止攻击者截断尾部分块后篡改 chunk_count 字段而不被检测到。
   const chunkAad = concatBytes(aad, u32le(count));

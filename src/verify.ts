@@ -23,7 +23,7 @@ import {
   L2_TOP_PREFIX,
   L2_CHUNK_SIZE,
 } from "./constants.js";
-import { toBase64, toHex, bytesEqual, u32le, concatBytes } from "./util.js";
+import { toBase64, toHex, bytesEqual, constantTimeEqual, u32le, concatBytes } from "./util.js";
 import { parseCertificate, pemToDer, ParsedCert } from "./x509.js";
 
 const MAGIC_BYTES = new TextEncoder().encode(L2_BLOCK_MAGIC);
@@ -64,14 +64,24 @@ function parseEc(ec: Uint8Array): {
   certDer: Uint8Array;
 } {
   let o = 0;
+  // 边界校验：至少需要 algoId(4) + sigLen(4) 两个字段。
+  if (ec.length < 8) throw new Error("EC blob too short");
   const algoId = readU32LE(ec, o);
   o += 4;
   const sigLen = readU32LE(ec, o);
   o += 4;
+  // 边界校验：signature 数据 + 后续 certLen(4) 字段不能越界。
+  if (sigLen > ec.length - o || o + sigLen + 4 > ec.length) {
+    throw new Error("EC sigLen out of bounds");
+  }
   const signature = ec.slice(o, o + sigLen);
   o += sigLen;
   const certLen = readU32LE(ec, o);
   o += 4;
+  // 边界校验：certDer 数据不能越界。
+  if (certLen > ec.length - o) {
+    throw new Error("EC certLen out of bounds");
+  }
   const certDer = ec.slice(o, o + certLen);
   return { algoId, signature, certDer };
 }
@@ -244,7 +254,16 @@ function verifyLayer2(zip: ZipView): {
     if (pairId !== L2_PAIR_ID) {
       return { present: true, valid: false, signers: [] };
     }
-    const signersData = data.subarray(o, o + (pairSize - 4));
+    // 安全：pairSize 必须 >= 4，否则 pairSize - 4 会下溢导致越界读取。
+    if (pairSize < 4) {
+      return { present: true, valid: false, signers: [] };
+    }
+    // 安全：pairSize - 4 不能超出剩余数据长度，防止越界。
+    const signersDataLen = pairSize - 4;
+    if (signersDataLen > data.length - o) {
+      return { present: true, valid: false, signers: [] };
+    }
+    const signersData = data.subarray(o, o + signersDataLen);
 
     // 重组 protected 内容。
     const blockSize = cdOffset - blockStart; // 整块长度
@@ -288,7 +307,8 @@ function verifyLayer2(zip: ZipView): {
     q += 4;
     const certDer = signedData.slice(q, q + certLen);
 
-    const digestMatches = bytesEqual(recomputed, digest);
+    // 安全：摘要比较使用常量时间，防止计时侧信道。
+    const digestMatches = constantTimeEqual(recomputed, digest);
     const sigValid = safeVerify(signature, signedData, pubKey);
     let cert: ParsedCert | undefined;
     let certTimeOk = false;

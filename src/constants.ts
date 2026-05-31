@@ -72,6 +72,8 @@ export const ARGON2_MAX_MEM_KIB = 4194304;
 export const ARGON2_MIN_TIME = 2;
 export const ARGON2_MAX_TIME = 100;
 export const ARGON2_MIN_PARALLELISM = 1;
+/** Argon2 parallelism 上限：参考 Argon2 C 库的 uint8 限制，最大 255。 */
+export const ARGON2_MAX_PARALLELISM = 255;
 // PBKDF2 迭代边界（见 UCX-FORMAT §8.2）
 export const PBKDF2_MIN_ITERS = 100000;
 export const PBKDF2_MAX_ITERS = 10000000;
