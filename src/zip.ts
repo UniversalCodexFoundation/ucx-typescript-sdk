@@ -58,7 +58,117 @@ export function readZip(data: Uint8Array): ZipView {
   }
 
   const order = Object.keys(entries);
+
+  // Zip-Slip 路径遍历防护：每个条目名必须通过安全路径验证。
+  // 参考 Rust ucx-types/src/path_safety.rs::validate_safe_relative_path。
+  for (const name of order) {
+    validateSafePath(name);
+  }
+
   return { entries, order, raw: data };
+}
+
+// ── Zip-Slip 路径安全验证（UCX Security Requirements）──────────────────────
+
+/**
+ * Windows 保留设备名（大小写不敏感）。
+ * 匹配方式：段名本身，或段名去掉扩展名后等于保留名（如 "CON.txt" 也非法）。
+ * 参考 Rust ucx-types/src/path_safety.rs:97-170。
+ */
+const WINDOWS_RESERVED_DEVICES = new Set([
+  "CON", "PRN", "AUX", "NUL",
+  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+  "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+]);
+
+/**
+ * 验证 ZIP 条目路径是安全的相对路径，防止 Zip-Slip 路径遍历攻击。
+ *
+ * 拒绝条件（对齐 Rust ucx-types/src/path_safety.rs）：
+ *   1. 空字符串
+ *   2. 包含任何控制字符（code < 0x20）
+ *   3. 包含反斜杠 '\\'
+ *   4. 以 '/' 开头（POSIX 绝对路径）
+ *   5. 第二字符为 ':' 且第一字符为 ASCII 字母（Windows 驱动器前缀，如 "C:/"）
+ *   6. 任何段（按 '/' 分割）等于 ".."（父目录遍历）
+ *   7. 任何段匹配 Windows 保留设备名（大小写不敏感，含去除扩展名后的匹配）
+ *   8. 任何段以 '.' 或 ' ' 结尾（单独的 "." 段允许，但 "foo." 不允许）
+ *
+ * @param path ZIP 条目名
+ * @throws InvalidFormatError 路径不安全时
+ */
+export function validateSafePath(path: string): void {
+  // 1) 空路径
+  if (path.length === 0) {
+    throw new InvalidFormatError("ZIP entry path is empty");
+  }
+
+  // 2) 控制字符（code < 0x20 包含 NUL）
+  for (let i = 0; i < path.length; i++) {
+    if (path.charCodeAt(i) < 0x20) {
+      throw new InvalidFormatError(
+        `ZIP entry path contains control character at index ${i}: "${path}"`,
+      );
+    }
+  }
+
+  // 3) 反斜杠
+  if (path.includes("\\")) {
+    throw new InvalidFormatError(
+      `ZIP entry path contains backslash: "${path}"`,
+    );
+  }
+
+  // 4) POSIX 绝对路径
+  if (path.startsWith("/")) {
+    throw new InvalidFormatError(
+      `ZIP entry path is absolute (starts with /): "${path}"`,
+    );
+  }
+
+  // 5) Windows 驱动器前缀（如 "C:/"）
+  if (
+    path.length >= 2 &&
+    path[1] === ":" &&
+    ((path.charCodeAt(0) >= 0x41 && path.charCodeAt(0) <= 0x5a) || // A-Z
+     (path.charCodeAt(0) >= 0x61 && path.charCodeAt(0) <= 0x7a))   // a-z
+  ) {
+    throw new InvalidFormatError(
+      `ZIP entry path contains Windows drive prefix: "${path}"`,
+    );
+  }
+
+  // 按 '/' 分割为段，逐段检查。
+  const segments = path.split("/");
+  for (const seg of segments) {
+    // 允许空段（连续 '/' 或尾随 '/'）— 不危险，只是格式不整洁。
+    if (seg.length === 0) continue;
+
+    // 6) 父目录遍历
+    if (seg === "..") {
+      throw new InvalidFormatError(
+        `ZIP entry path contains parent traversal (..): "${path}"`,
+      );
+    }
+
+    // 7) Windows 保留设备名（大小写不敏感）。
+    // 既检查段名本身，也检查去掉扩展名后的 stem。
+    const upperSeg = seg.toUpperCase();
+    const dotIdx = upperSeg.indexOf(".");
+    const stem = dotIdx >= 0 ? upperSeg.substring(0, dotIdx) : upperSeg;
+    if (WINDOWS_RESERVED_DEVICES.has(upperSeg) || WINDOWS_RESERVED_DEVICES.has(stem)) {
+      throw new InvalidFormatError(
+        `ZIP entry path contains Windows reserved device name: "${path}"`,
+      );
+    }
+
+    // 8) 段以 '.' 或 ' ' 结尾（单独的 "." 段允许）。
+    if (seg !== "." && (seg.endsWith(".") || seg.endsWith(" "))) {
+      throw new InvalidFormatError(
+        `ZIP entry path segment ends with dot or space: "${path}"`,
+      );
+    }
+  }
 }
 
 // ── 小端整数读取助手（Layer 2 用）─────────────────────────────────────────

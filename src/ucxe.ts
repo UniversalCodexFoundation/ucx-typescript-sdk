@@ -46,7 +46,7 @@ import {
   readU32LE,
   readU64LE,
 } from "./zip.js";
-import { concatBytes, constantTimeEqual, u32be } from "./util.js";
+import { concatBytes, constantTimeEqual, u32be, u32le } from "./util.js";
 
 /** 解析后的 UCXE 头部与负载。 */
 interface UcxeParsed {
@@ -240,7 +240,12 @@ function chunkNonce(base: Uint8Array, index: number): Uint8Array {
   return concatBytes(base.subarray(0, 8), u32be(index));
 }
 
-/** 解密分块 AEAD 流（GCM / ChaCha）。 */
+/**
+ * 解密分块 AEAD 流（GCM / ChaCha）。
+ *
+ * 安全关键：AAD 必须绑定 chunk_count（防截断攻击）。
+ * chunk_aad = file_aad || u32_le(chunk_count)，参考 Rust ucx-crypto/src/chunked.rs:135-140。
+ */
 function decChunkedAead(
   algo: number,
   key: Uint8Array,
@@ -252,6 +257,9 @@ function decChunkedAead(
   let o = 0;
   const count = readU32LE(stream, o);
   o += 4;
+  // 构造 chunk_aad = file_aad || u32_le(chunk_count)，将分块总数绑定到 AAD，
+  // 防止攻击者截断尾部分块后篡改 chunk_count 字段而不被检测到。
+  const chunkAad = concatBytes(aad, u32le(count));
   const parts: Uint8Array[] = [];
   for (let i = 0; i < count; i++) {
     const size = readU32LE(stream, o);
@@ -264,21 +272,30 @@ function decChunkedAead(
     const ctAndTag = concatBytes(ct, tag);
     const pt =
       algo === ALGO_AES_256_GCM
-        ? gcm(key, nonce, aad).decrypt(ctAndTag)
-        : chacha20poly1305(key, nonce, aad).decrypt(ctAndTag);
+        ? gcm(key, nonce, chunkAad).decrypt(ctAndTag)
+        : chacha20poly1305(key, nonce, chunkAad).decrypt(ctAndTag);
     parts.push(pt);
   }
   return concatBytes(...parts);
 }
 
-/** 去除 PKCS#7 padding。非法 padding -> DecryptionError。 */
+/**
+ * 去除 PKCS#7 padding（常量时间实现）。非法 padding -> DecryptionError。
+ *
+ * 纵深防御：虽然 HMAC 验证在 CBC 解密之前以常量时间完成（外部攻击者
+ * 无法直接利用此处的时序差异），但仍使用常量时间比较以遵循最佳实践。
+ */
 function pkcs7Unpad(data: Uint8Array): Uint8Array {
   if (data.length === 0 || data.length % 16 !== 0) throw new DecryptionError();
   const pad = data[data.length - 1];
   if (pad < 1 || pad > 16 || pad > data.length) throw new DecryptionError();
+  // 常量时间：遍历所有可能的 padding 位置，用位运算累积差异，
+  // 避免 early-return 造成的时序差异。
+  let diff = 0;
   for (let i = data.length - pad; i < data.length; i++) {
-    if (data[i] !== pad) throw new DecryptionError();
+    diff |= data[i] ^ pad;
   }
+  if (diff !== 0) throw new DecryptionError();
   return data.slice(0, data.length - pad);
 }
 
@@ -322,6 +339,7 @@ export function decryptWithKey(ucxe: Uint8Array, key: Uint8Array): Uint8Array {
     if (e instanceof DecryptionError) throw e;
     throw new DecryptionError();
   }
+  // 注意：直接密钥模式下 key 由调用方提供，不在此处清零（调用方负责）。
 }
 
 /**
@@ -332,6 +350,8 @@ export function decryptWithPassphrase(
   ucxe: Uint8Array,
   passphrase: string,
 ): Uint8Array {
+  // 追踪需要清零的密钥材料（best-effort，GC 语言无法保证确定性清零）。
+  const keysToZero: Uint8Array[] = [];
   try {
     const p = parseUcxe(ucxe);
     if (p.kdf === KDF_NONE) throw new DecryptionError();
@@ -339,16 +359,20 @@ export function decryptWithPassphrase(
     const norm = passphrase.normalize("NFC");
     if (norm.length === 0) throw new DecryptionError(); // 空口令拒绝
     const passUtf8 = new TextEncoder().encode(norm);
+    keysToZero.push(passUtf8);
 
     if (p.algo === ALGO_AES_256_CBC) {
       const dk = deriveKey(p, passUtf8, 64);
+      keysToZero.push(dk);
       const encKey = dk.slice(0, 32);
       const macKey = dk.slice(32, 64);
+      keysToZero.push(encKey, macKey);
       return decCbc(encKey, macKey, p);
     }
 
     // AEAD（GCM / ChaCha）。
     const key = deriveKey(p, passUtf8, 32);
+    keysToZero.push(key);
     const aad = buildAeadAad(p);
     if (p.chunked) {
       return decChunkedAead(p.algo, key, p.iv, p.ciphertext, aad);
@@ -360,5 +384,10 @@ export function decryptWithPassphrase(
   } catch (e) {
     if (e instanceof DecryptionError) throw e;
     throw new DecryptionError();
+  } finally {
+    // Best-effort 清零所有派生密钥与口令字节（防止内存残留）。
+    for (const k of keysToZero) {
+      k.fill(0);
+    }
   }
 }

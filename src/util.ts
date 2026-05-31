@@ -94,12 +94,16 @@ export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 /**
  * 常量时间字节相等比较。
  * 用于认证标签（HMAC / GCM tag）校验，避免按字节短路造成的计时侧信道。
- * 长度不同直接返回 false（长度本身不是机密）。
+ *
+ * 即使长度不同也不提前返回，而是遍历较短长度并做 XOR，
+ * 最后再标记长度不等。这避免了长度差异导致的时序泄露。
+ * 实际协议中调用方传入的 tag 长度由算法决定（固定 16/32 字节），
+ * 攻击者无法控制长度不匹配，但为函数签名的 "constant-time" 约定完整性仍做此处理。
  */
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  const minLen = Math.min(a.length, b.length);
+  let diff = a.length ^ b.length; // 长度不等时 diff 已非零
+  for (let i = 0; i < minLen; i++) diff |= a[i] ^ b[i];
   return diff === 0;
 }
 
