@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // vitest 配置：测试直接走 src/ 源码（esbuild 转译），无需先 tsc。
 import { defineConfig } from "vitest/config";

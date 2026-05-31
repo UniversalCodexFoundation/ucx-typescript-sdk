@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // index.ts —— @unicodex/ucx 公共入口（public API surface）。
 //

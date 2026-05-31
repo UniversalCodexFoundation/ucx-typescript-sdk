@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // types.ts —— 数据模型（Data Model），对应 SDK-API.md §3。
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // constants.ts —— Unicodex UCX 格式的量化常量（Quantitative constants）
 //

@@ -205,4 +205,4 @@ try {
 
 ## License
 
-MIT OR Apache-2.0 —— 见 [LICENSE](./LICENSE)。
+MIT —— 见 [LICENSE](./LICENSE)。

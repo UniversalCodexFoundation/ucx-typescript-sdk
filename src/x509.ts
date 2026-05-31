@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // x509.ts —— 极小化 X.509 / DER 解析器，只满足 UCX 验签所需：
 //   1. 从证书 DER 的 SubjectPublicKeyInfo 提取 32 字节原始 Ed25519 公钥

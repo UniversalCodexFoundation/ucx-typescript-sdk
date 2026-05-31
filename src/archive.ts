@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // archive.ts —— UcxArchive 句柄类，对应 SDK-API.md §3/§4。
 //

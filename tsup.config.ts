@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // tsup 构建配置：产出 ESM + CommonJS 双产物 + 两套 .d.ts 类型声明。
 //

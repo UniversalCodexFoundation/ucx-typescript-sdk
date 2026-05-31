@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: MIT
 //
 // zip.ts —— ZIP 容器读取（解压条目 + 保留原始字节供 Layer 2 使用）。
 //

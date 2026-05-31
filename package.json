@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "description": "Read-only TypeScript SDK for the Unicodex UCX novel container format (parse + BLAKE3 integrity + Ed25519 dual-layer signature verification + UCXE decryption).",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "author": "Unicodex Team",
   "keywords": [
     "unicodex",
