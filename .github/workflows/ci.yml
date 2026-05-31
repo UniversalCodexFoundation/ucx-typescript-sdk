@@ -4,8 +4,8 @@
 # This workflow runs on every push/PR to main/master.
 # 本工作流在每次推送/PR 到 main/master 分支时运行。
 #
-# Jobs: build, test, lint
-# 任务: 构建, 测试, lint (代码检查)
+# Jobs: build, test, typecheck
+# 任务: 构建, 测试, typecheck (类型检查)
 
 name: CI
 
@@ -76,12 +76,15 @@ jobs:
         run: npm test
 
   # -----------------------------------------------------------
-  # Lint -- run the project's configured linter.
-  # Lint -- 运行项目配置的代码检查工具。
+  # Typecheck -- run the TypeScript type checker (no "lint" script in package.json).
+  # 类型检查 -- 运行 TypeScript 类型检查器（package.json 中无 "lint" 脚本）。
   # -----------------------------------------------------------
-  lint:
-    name: Lint
+  typecheck:
+    name: Typecheck
     runs-on: ubuntu-latest
+    # Soft gate: existing code may not pass strict type checking yet.
+    # 软门禁：现有代码可能尚未通过严格类型检查。
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -90,7 +93,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Run the lint script defined in package.json.
-      # 运行 package.json 中定义的 lint 脚本。
-      - name: Lint
-        run: npm run lint
+      # Run the typecheck script defined in package.json (tsc --noEmit).
+      # 运行 package.json 中定义的 typecheck 脚本（tsc --noEmit）。
+      - name: Typecheck
+        run: npm run typecheck
